@@ -12,6 +12,14 @@ Há dois testes:
 
 SLO avaliado (definido no enunciado, para todos os endpoints): **latência média de até 400 ms** e **no máximo 1% de erros da aplicação**.
 
+### Entregáveis
+
+| # | Entregável | Onde está |
+|---|---|---|
+| 1 | Repositório no GitHub | https://github.com/labittencourt/pos-graduacao-k6 |
+| 2 | HTML do web dashboard | [test/k6/results/relatorio-modelo-aberto.html](test/k6/results/relatorio-modelo-aberto.html) e [test/k6/results/relatorio-modelo-fechado.html](test/k6/results/relatorio-modelo-fechado.html) |
+| 3 | Bônus: evidências dos endpoints fora do SLO | [docs/evidencias-bonus.pdf](docs/evidencias-bonus.pdf) (resumo na [seção 4](#4-resultados-e-endpoints-problemáticos-bônus)) |
+
 ---
 
 ## 1. Como executar
@@ -85,6 +93,10 @@ A pasta [test/k6/results](test/k6/results) já contém os relatórios das execu�
 ## 2. Estrutura do projeto
 
 ```
+docs/
+├── evidencias-bonus.pdf   # documento de evidências do bônus (entregável 3)
+├── evidencias-bonus.html  # mesmo documento em HTML
+└── img/                   # prints dos dashboards usados no documento
 test/k6/
 ├── config/
 │   ├── env.js             # leitura das variáveis de ambiente (com valores padrão)
@@ -245,10 +257,12 @@ Em uma execução de baixa carga (smoke, 2 VUs) **todos os thresholds passaram**
 
 | Endpoint | Problema | Latência média | Taxa de erros | Teste que evidenciou |
 |---|---|---|---|---|
-| `POST /orders` | **Erros** abruptos | 61 ms ✓ | **68,5%** ✗ (`503`) com apenas ~10 req/s | Modelo fechado |
-| `GET /orders` | **Erros** que crescem com a carga | 59 ms ✓ | **26,0%** ✗ (`503`) a ~60 req/s | Modelo aberto |
+| `POST /orders` | **Erros** abruptos | 60 ms ✓ | **69,2%** ✗ (101 de 146 com `503`) a ~10–14 req/s | Modelo fechado |
+| `GET /orders` | **Erros** que crescem com a carga | 59 ms ✓ | **25,1%** ✗ (412 de 1.643 com `503`) a ~60–80 req/s | Modelo aberto |
 | `GET /search/products` | **Latência** abrupta | **1,59 s** ✗ (~4x o SLO) | 0% ✓ | Modelo aberto |
-| `GET /products` | **Latência** que cresce com a carga | **671 ms** ✗ | 0% ✓ | Modelo aberto |
+| `GET /products` | **Latência** que cresce com a carga | **674 ms** ✗ | 0% ✓ | Modelo aberto |
+
+> **Documento de evidências completo:** [docs/evidencias-bonus.pdf](docs/evidencias-bonus.pdf) (também em [HTML](docs/evidencias-bonus.html)). Para cada endpoint, ele mostra a request realizada (trecho do código do teste e URL), as métricas acima do esperado, a evolução em janelas de 10 s, a distribuição de códigos HTTP, prints dos dashboards e a reprodução manual com `curl`, incluindo a resposta `503` capturada.
 
 Os demais endpoints (`GET /products/:id`, `POST /cart/items`, `GET /orders/:id`, login e cadastro) ficaram bem abaixo de 400 ms de média e sem erros em todas as execuções.
 

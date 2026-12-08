@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidências de Performance</title>
+<style>
+  :root {
+    --texto: #1f2328; --suave: #57606a; --borda: #d0d7de; --fundo-suave: #f6f8fa;
+    --ruim: #b42318; --ruim-fundo: #fef3f2; --bom: #067647; --bom-fundo: #ecfdf3; --destaque: #1f4e8c;
+  }
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: var(--texto); background: #fff; font-size: 10.5pt; line-height: 1.5; margin: 0 auto; max-width: 900px; padding: 0 16px; }
+  h1 { font-size: 20pt; margin: 0 0 4px; color: var(--destaque); }
+  h2 { font-size: 14pt; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--destaque); color: var(--destaque); break-after: avoid; }
+  h3 { font-size: 12pt; margin: 18px 0 6px; break-after: avoid; }
+  h4 { font-size: 10.5pt; margin: 12px 0 4px; color: var(--suave); break-after: avoid; }
+  p { margin: 6px 0; }
+  .subtitulo { color: var(--suave); margin-bottom: 14px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 9.5pt; break-inside: avoid; }
+  th, td { border: 1px solid var(--borda); padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: var(--fundo-suave); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .ruim { color: var(--ruim); font-weight: 600; }
+  .bom { color: var(--bom); font-weight: 600; }
+  tr.violou td { background: var(--ruim-fundo); }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9pt; background: var(--fundo-suave); padding: 1px 4px; border-radius: 3px; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 8.5pt; line-height: 1.4; background: var(--fundo-suave); border: 1px solid var(--borda); border-radius: 4px; padding: 8px 10px; margin: 6px 0 10px; white-space: pre-wrap; word-break: break-word; break-inside: avoid; }
+  pre.terminal { background: #0d1117; color: #e6edf3; border-color: #0d1117; }
+  pre.terminal .x { color: #ff7b72; font-weight: 700; }
+  pre.terminal .ok { color: #7ee787; }
+  .legenda { font-size: 8.5pt; color: var(--suave); margin: -4px 0 12px; }
+  .caixa { border-left: 4px solid var(--destaque); background: var(--fundo-suave); padding: 8px 12px; margin: 10px 0; break-inside: avoid; }
+  .caixa.ruim-caixa { border-color: var(--ruim); background: var(--ruim-fundo); }
+  img { max-width: 100%; border: 1px solid var(--borda); border-radius: 4px; display: block; margin: 6px 0; }
+  .achado { margin-top: 30px; }
+  .junto { break-inside: avoid; }
+  td.nowrap code { white-space: nowrap; }
+  img { break-inside: avoid; }
+  .figura { break-inside: avoid; }
+  ul { margin: 4px 0 8px; padding-left: 22px; }
+  li { margin: 2px 0; }
+</style>
+</head>
+<body>
+
+<h1>Evidências de endpoints fora do SLO</h1>
+<p class="subtitulo">Trabalho de Testes de Performance com k6 — API de eCommerce (<em>E-commerce Performance Lab API</em>)<br>
+Repositório: <a href="https://github.com/labittencourt/pos-graduacao-k6">github.com/labittencourt/pos-graduacao-k6</a> · Execução: 08/12/2026</p>
+
+<h2>1. Resumo</h2>
+<p><strong>SLO definido no enunciado</strong> (para todos os endpoints): latência <strong>média</strong> de até <strong>400 ms</strong> e no máximo <strong>1% de erros da aplicação</strong>.</p>
+<p>Os testes de carga encontraram <strong>quatro endpoints</strong> que violam o SLO. Todos respondem bem com a API ociosa e degradam quando a vazão total que chega à API aumenta.</p>
+
+<table>
+  <tr><th>Endpoint</th><th>Tipo de problema</th><th class="num">Latência média</th><th class="num">Taxa de erros</th><th>Teste</th></tr>
+  <tr class="violou"><td><code>GET /search/products</code></td><td>Lentidão abrupta</td><td class="num ruim">1,59 s</td><td class="num bom">0%</td><td>Modelo aberto</td></tr>
+  <tr class="violou"><td><code>GET /products</code></td><td>Lentidão gradual</td><td class="num ruim">674 ms</td><td class="num bom">0%</td><td>Modelo aberto</td></tr>
+  <tr class="violou"><td><code>POST /orders</code></td><td>Erros abruptos (HTTP 503)</td><td class="num bom">60 ms</td><td class="num ruim">69,2%</td><td>Modelo fechado</td></tr>
+  <tr class="violou"><td><code>GET /orders</code></td><td>Erros graduais (HTTP 503)</td><td class="num bom">59 ms</td><td class="num ruim">25,1%</td><td>Modelo aberto</td></tr>
+</table>
+
+<p>Os demais endpoints exercitados (<code>GET /products/:id</code>, <code>POST /cart/items</code>, <code>GET /orders/:id</code>, <code>POST /auth/login</code> e <code>POST /auth/register</code>) ficaram dentro do SLO e sem erros nas mesmas execuções. Eles servem de grupo de controle: o ambiente de teste suportou a carga, e o problema está nas rotas apontadas.</p>
+
+<h2>2. Ambiente e metodologia</h2>
+<table>
+  <tr><th>Item</th><th>Valor</th></tr>
+  <tr><td>API testada</td><td><code>tiagotaq/ecommerce_performance_lab_api</code>, commit <code>2aa7a15</code> (02/11/2026), rodando localmente em <code>http://localhost:3000</code> com Node.js v24.21.0</td></tr>
+  <tr><td>Ferramenta</td><td>k6 v2.4.0</td></tr>
+  <tr><td>Máquina</td><td>Windows 11, Intel Core i5-10400 (6 núcleos), 16 GB de RAM. API e k6 na mesma máquina, sem latência de rede.</td></tr>
+  <tr><td>Modelo fechado</td><td><code>test/k6/tests/modelo-fechado.test.js</code>: executor <code>ramping-vus</code>, 0 → 20 VUs em 30 s, 1 min em 20 VUs e 20 s de descida. Jornada: cadastro → login → listagem → busca → detalhe → carrinho → pedido → consulta de pedidos, com think time de 1 a 3 s.</td></tr>
+  <tr><td>Modelo aberto</td><td><code>test/k6/tests/modelo-aberto.test.js</code>: executor <code>ramping-arrival-rate</code>, 0 → 20 iterações/s em 30 s, 1 min a 20 iterações/s e 20 s de descida. Jornada: listagem → busca → detalhe → meus pedidos.</td></tr>
+  <tr><td>Critério de aceite</td><td>Thresholds do k6 por endpoint (tag <code>name</code>): <code>http_req_duration avg&lt;400</code> e <code>http_req_failed rate&lt;0.01</code> (arquivo <code>test/k6/config/thresholds.js</code>)</td></tr>
+</table>
+
+<p>As evidências vêm de quatro fontes independentes:</p>
+<ul>
+  <li><strong>Resumo do k6</strong> (thresholds e checks), que é a saída do próprio teste.</li>
+  <li><strong>Amostras brutas</strong> do k6 exportadas com <code>--out json</code>, de onde foram contados os códigos HTTP por endpoint e calculada a evolução em janelas de 10 s.</li>
+  <li><strong>Web dashboard</strong> do k6 (arquivos <code>test/k6/results/relatorio-modelo-*.html</code>).</li>
+  <li><strong>Reprodução manual com <code>curl</code></strong>, fora do k6: as mesmas requisições feitas com a API ociosa e durante a carga.</li>
+</ul>
+
+<h3>2.1 Resultado dos thresholds (saída do k6)</h3>
+<h4>Modelo aberto (20 iterações/s ≈ 60 req/s)</h4>
+<pre class="terminal">    http_req_duration
+    <span class="x">✗ 'avg&lt;400' avg=575.03ms</span>
+      {name:GET /orders}
+      <span class="ok">✓ 'avg&lt;400' avg=59.04ms</span>
+      {name:GET /products}
+      <span class="x">✗ 'avg&lt;400' avg=674.26ms</span>
+      {name:GET /products/:id}
+      <span class="ok">✓ 'avg&lt;400' avg=1.33ms</span>
+      {name:GET /search/products}
+      <span class="x">✗ 'avg&lt;400' avg=1.59s</span>
+
+    http_req_failed
+    <span class="x">✗ 'rate&lt;0.01' rate=6.19%</span>
+      {name:GET /orders}
+      <span class="x">✗ 'rate&lt;0.01' rate=25.07%</span>
+      {name:GET /products}
+      <span class="ok">✓ 'rate&lt;0.01' rate=0.00%</span>
+      {name:GET /search/products}
+      <span class="ok">✓ 'rate&lt;0.01' rate=0.00%</span></pre>
+
+<h4>Modelo fechado (20 VUs ≈ 10 req/s)</h4>
+<pre class="terminal">    http_req_duration
+    <span class="ok">✓ 'avg&lt;400' avg=39.94ms</span>
+      {name:GET /orders}          <span class="ok">✓ 'avg&lt;400' avg=62.08ms</span>
+      {name:GET /products}        <span class="ok">✓ 'avg&lt;400' avg=62.67ms</span>
+      {name:GET /products/:id}    <span class="ok">✓ 'avg&lt;400' avg=3.75ms</span>
+      {name:GET /search/products} <span class="ok">✓ 'avg&lt;400' avg=70.56ms</span>
+      {name:POST /cart/items}     <span class="ok">✓ 'avg&lt;400' avg=3.85ms</span>
+      {name:POST /orders}         <span class="ok">✓ 'avg&lt;400' avg=60.01ms</span>
+
+    http_req_failed
+    <span class="x">✗ 'rate&lt;0.01' rate=8.30%</span>
+      {name:GET /orders}          <span class="ok">✓ 'rate&lt;0.01' rate=0.00%</span>
+      {name:GET /products}        <span class="ok">✓ 'rate&lt;0.01' rate=0.00%</span>
+      {name:GET /search/products} <span class="ok">✓ 'rate&lt;0.01' rate=0.00%</span>
+      {name:POST /cart/items}     <span class="ok">✓ 'rate&lt;0.01' rate=0.00%</span>
+      {name:POST /orders}         <span class="x">✗ 'rate&lt;0.01' rate=69.17%</span>
+
+    taxa_sucesso_pedidos
+    <span class="x">✗ 'rate&gt;0.95' rate=30.82%</span></pre>
+<p class="legenda">Trechos da saída do <code>k6 run</code> (seção THRESHOLDS). No modelo fechado, as linhas por endpoint foram alinhadas para caber na página.</p>
+
+<h3>2.2 Distribuição de códigos HTTP por endpoint (amostras brutas)</h3>
+<table>
+  <tr><th>Endpoint</th><th>Teste</th><th class="num">Requisições</th><th class="num">Média</th><th class="num">p95</th><th class="num">Máx.</th><th>Códigos HTTP</th></tr>
+  <tr class="violou"><td><code>GET /search/products</code></td><td>Aberto</td><td class="num">1.643</td><td class="num ruim">1.593 ms</td><td class="num">2.029 ms</td><td class="num">2.041 ms</td><td>200: 1.643</td></tr>
+  <tr class="violou"><td><code>GET /products</code></td><td>Aberto</td><td class="num">1.643</td><td class="num ruim">674 ms</td><td class="num">815 ms</td><td class="num">829 ms</td><td>200: 1.643</td></tr>
+  <tr class="violou"><td><code>GET /orders</code></td><td>Aberto</td><td class="num">1.643</td><td class="num">59 ms</td><td class="num">68 ms</td><td class="num">99 ms</td><td>200: 1.231 · <span class="ruim">503: 412</span></td></tr>
+  <tr class="violou"><td><code>POST /orders</code></td><td>Fechado</td><td class="num">146</td><td class="num">60 ms</td><td class="num">71 ms</td><td class="num">89 ms</td><td>201: 45 · <span class="ruim">503: 101</span></td></tr>
+  <tr><td><code>GET /products/:id</code></td><td>Aberto</td><td class="num">1.643</td><td class="num">1,3 ms</td><td class="num">3,6 ms</td><td class="num">27 ms</td><td>200: 1.643</td></tr>
+  <tr><td><code>POST /cart/items</code></td><td>Fechado</td><td class="num">146</td><td class="num">3,9 ms</td><td class="num">14 ms</td><td class="num">41 ms</td><td>201: 146</td></tr>
+  <tr><td><code>GET /orders/:id</code></td><td>Fechado</td><td class="num">45</td><td class="num">2,8 ms</td><td class="num">2,6 ms</td><td class="num">53 ms</td><td>200: 45</td></tr>
+  <tr><td><code>POST /auth/register</code></td><td>Fechado</td><td class="num">146</td><td class="num">45 ms</td><td class="num">65 ms</td><td class="num">117 ms</td><td>201: 146</td></tr>
+  <tr><td><code>POST /auth/login</code></td><td>Fechado</td><td class="num">146</td><td class="num">24 ms</td><td class="num">41 ms</td><td class="num">74 ms</td><td>200: 146</td></tr>
+</table>
+<p class="legenda">Contagem feita sobre o arquivo gerado por <code>k6 run --out json=...</code>, excluindo as requisições do <code>setup()</code>.</p>
+
+<p><strong>Todos os erros são <code>503</code> devolvidos pela aplicação.</strong> Não houve nenhum <code>400</code>, <code>401</code>, <code>404</code> ou <code>409</code>, ou seja, nenhum erro causado por requisição inválida do teste. Duas decisões do script garantem isso:</p>
+<ul>
+  <li>Cada cadastro usa um e-mail único, gerado dinamicamente, o que evita o <code>409 E-mail já cadastrado</code>.</li>
+  <li>O <code>setup()</code> cria um produto com estoque de 1.000.000 de unidades para o checkout, o que evita o <code>409 Estoque insuficiente</code>.</li>
+</ul>
+
+<h3>2.3 Comparação: mesma requisição, com a API ociosa × durante a carga (<code>curl</code>)</h3>
+<table>
+  <tr><th>Requisição</th><th>API ociosa</th><th>Durante o modelo aberto (~80 req/s)</th></tr>
+  <tr><td><code>GET /search/products?q=notebook&amp;minPrice=100&amp;maxPrice=5000&amp;page=1&amp;limit=20</code></td><td class="bom">200 em 0,094 s</td><td class="ruim">200 em 2,010 s a 2,031 s (5 de 5 tentativas)</td></tr>
+  <tr><td><code>GET /products?category=Electronics&amp;minPrice=100&amp;maxPrice=5000&amp;page=1&amp;limit=20</code></td><td class="bom">200 em 0,087 s</td><td class="ruim">200 em 0,802 s a 0,826 s (5 de 5 tentativas)</td></tr>
+  <tr><td><code>GET /orders</code> (com token)</td><td class="bom">200 em 0,062 s</td><td class="ruim">503 capturado</td></tr>
+  <tr><td><code>POST /orders</code> (carrinho com 1 item)</td><td class="bom">201 em 0,052 s</td><td class="ruim">503 capturado</td></tr>
+</table>
+
+<div class="junto">
+<p>Resposta completa capturada para <code>GET /orders</code> durante a carga (a de <code>POST /orders</code> é idêntica):</p>
+<pre class="terminal">$ curl -i http://localhost:3000/orders -H "Authorization: Bearer &lt;token&gt;"
+<span class="x">HTTP/1.1 503 Service Unavailable</span>
+X-Powered-By: Express
+Content-Type: application/json; charset=utf-8
+Content-Length: 58
+Date: Tue, 08 Dec 2026 15:54:46 GMT
+Connection: keep-alive
+
+{"error":"Falha temporária ao processar a solicitação"}</pre>
+</div>
+
+<!-- ============================================================ -->
+<div class="achado">
+<h2>3. Achado 1 — <code>GET /search/products</code>: lentidão abrupta</h2>
+
+<div class="caixa ruim-caixa"><strong>Latência média de 1,59 s</strong>, quase 4 vezes o SLO de 400 ms. No platô de carga, praticamente todas as buscas levaram cerca de 2,0 s. Não houve erros.</div>
+
+<h3>Request realizada</h3>
+<p>Disparada pela função <code>buscarProdutos()</code>, com termo e faixa de preço lidos da massa <code>data/buscas.json</code> (SharedArray):</p>
+<pre>// test/k6/requests/produtos.js
+export function buscarProdutos({ termo, precoMin, precoMax }) {
+  const url =
+    `${BASE_URL}/search/products?q=${encodeURIComponent(termo)}` +
+    `&amp;minPrice=${precoMin}&amp;maxPrice=${precoMax}&amp;page=1&amp;limit=20`;
+  const res = http.get(url, { tags: { name: 'GET /search/products' } });
+  check(res, {
+    'buscar produtos: status 200': (r) =&gt; r.status === 200,
+    'buscar produtos: retorna lista': (r) =&gt; r.status === 200 &amp;&amp; Array.isArray(r.json('items')),
+  });
+  tempoBuscaProdutos.add(res.timings.duration, { endpoint: 'GET /search/products' });
+  return res;
+}</pre>
+<p>Exemplo de URL gerada: <code>GET http://localhost:3000/search/products?q=notebook&amp;minPrice=100&amp;maxPrice=5000&amp;page=1&amp;limit=20</code></p>
+
+<h3>Métricas acima do esperado</h3>
+<table>
+  <tr><th>Métrica</th><th class="num">Valor</th><th class="num">Esperado</th></tr>
+  <tr class="violou"><td><code>http_req_duration{name:GET /search/products}</code> média</td><td class="num ruim">1,59 s</td><td class="num">&lt; 400 ms</td></tr>
+  <tr><td>p95 / máximo</td><td class="num">2,03 s / 2,04 s</td><td class="num">—</td></tr>
+  <tr class="violou"><td>Métrica customizada <code>tempo_busca_produtos</code> (média)</td><td class="num ruim">1,13 s</td><td class="num">&lt; 400 ms</td></tr>
+  <tr><td>Mesma rota no modelo fechado (~10 req/s)</td><td class="num bom">70,6 ms</td><td class="num">&lt; 400 ms</td></tr>
+</table>
+
+<h3>Comportamento ao longo do teste (modelo aberto)</h3>
+<table>
+  <tr><th>Janela</th><th class="num">Vazão total da API</th><th class="num">Latência média da busca</th></tr>
+  <tr><td>0–10 s</td><td class="num">19 req/s</td><td class="num bom">69 ms</td></tr>
+  <tr><td>10–20 s</td><td class="num">44 req/s</td><td class="num bom">70 ms</td></tr>
+  <tr><td>20–30 s</td><td class="num">58 req/s</td><td class="num">385 ms</td></tr>
+  <tr class="violou"><td>30–40 s</td><td class="num">64 req/s</td><td class="num ruim">1.679 ms</td></tr>
+  <tr class="violou"><td>40–90 s (platô)</td><td class="num">76–80 req/s</td><td class="num ruim">2.015 ms</td></tr>
+  <tr><td>100–110 s (descida)</td><td class="num">17 req/s</td><td class="num bom">163 ms</td></tr>
+</table>
+<p><strong>Análise:</strong> a latência salta de cerca de 70 ms para cerca de 2 s quando a vazão total passa de aproximadamente 60 req/s. A degradação é abrupta, um "degrau", e não gradual. O ganho de tempo também não está na rede ou no envio: no dashboard, <code>http_req_waiting</code> (tempo de processamento no servidor) é praticamente igual a <code>http_req_duration</code>, enquanto <code>http_req_sending</code> e <code>http_req_receiving</code> ficam abaixo de 1 ms. O tempo é gasto <strong>dentro da API</strong>.</p>
+</div>
+
+<!-- ============================================================ -->
+<div class="achado">
+<h2>4. Achado 2 — <code>GET /products</code>: lentidão gradual</h2>
+
+<div class="caixa ruim-caixa"><strong>Latência média de 674 ms</strong>, cerca de 1,7 vez o SLO. A latência sobe em degraus conforme a vazão aumenta. Não houve erros.</div>
+
+<h3>Request realizada</h3>
+<pre>// test/k6/requests/produtos.js
+export function listarProdutos({ categoria, precoMin, precoMax }) {
+  const url =
+    `${BASE_URL}/products?category=${encodeURIComponent(categoria)}` +
+    `&amp;minPrice=${precoMin}&amp;maxPrice=${precoMax}&amp;page=1&amp;limit=20`;
+  const res = http.get(url, { tags: { name: 'GET /products' } });
+  check(res, {
+    'listar produtos: status 200': (r) =&gt; r.status === 200,
+    'listar produtos: retorna lista': (r) =&gt; r.status === 200 &amp;&amp; Array.isArray(r.json('items')),
+  });
+  tempoBuscaProdutos.add(res.timings.duration, { endpoint: 'GET /products' });
+  return res;
+}</pre>
+<p>Exemplo de URL gerada: <code>GET http://localhost:3000/products?category=Electronics&amp;minPrice=100&amp;maxPrice=5000&amp;page=1&amp;limit=20</code></p>
+
+<h3>Métricas acima do esperado</h3>
+<table>
+  <tr><th>Métrica</th><th class="num">Valor</th><th class="num">Esperado</th></tr>
+  <tr class="violou"><td><code>http_req_duration{name:GET /products}</code> média</td><td class="num ruim">674 ms</td><td class="num">&lt; 400 ms</td></tr>
+  <tr><td>p95 / máximo</td><td class="num">815 ms / 829 ms</td><td class="num">—</td></tr>
+  <tr><td>Mesma rota no modelo fechado (~10 req/s)</td><td class="num bom">62,7 ms</td><td class="num">&lt; 400 ms</td></tr>
+</table>
+
+<h3>Comportamento ao longo do teste (modelo aberto)</h3>
+<table>
+  <tr><th>Janela</th><th class="num">Vazão total da API</th><th class="num">Latência média de <code>GET /products</code></th></tr>
+  <tr><td>0–10 s</td><td class="num">19 req/s</td><td class="num bom">63 ms</td></tr>
+  <tr><td>10–20 s</td><td class="num">44 req/s</td><td class="num bom">201 ms</td></tr>
+  <tr><td>20–30 s</td><td class="num">58 req/s</td><td class="num">397 ms</td></tr>
+  <tr class="violou"><td>30–40 s</td><td class="num">64 req/s</td><td class="num ruim">708 ms</td></tr>
+  <tr class="violou"><td>40–90 s (platô)</td><td class="num">76–80 req/s</td><td class="num ruim">803–805 ms</td></tr>
+  <tr><td>100–110 s (descida)</td><td class="num">17 req/s</td><td class="num bom">181 ms</td></tr>
+</table>
+<p><strong>Análise:</strong> diferente da busca, aqui a latência cresce em <strong>vários degraus</strong> (≈ 60 ms → 200 ms → 400 ms → 800 ms) à medida que a vazão sobe. Já a partir de cerca de 45 req/s a rota fica mais lenta, e acima de cerca de 60 req/s passa do SLO. O padrão sugere que a rota fica mais lenta proporcionalmente à concorrência, e não que exista um limite único.</p>
+</div>
+
+<!-- ============================================================ -->
+<div class="achado">
+<h2>5. Achado 3 — <code>POST /orders</code>: erros abruptos</h2>
+
+<div class="caixa ruim-caixa"><strong>69,2% das tentativas de criar pedido falharam com <code>503 Service Unavailable</code></strong> (101 de 146), com uma vazão total de apenas cerca de 10–14 req/s. O SLO permite 1%. A latência ficou normal (60 ms): a API responde rápido, mas responde com erro.</div>
+
+<h3>Request realizada</h3>
+<p>Na jornada de compra, o pedido é criado logo depois de adicionar ao carrinho o produto criado no <code>setup()</code>, usando o token obtido no login do usuário recém-cadastrado:</p>
+<pre>// test/k6/flows/jornadaCompra.js (etapa "03. Checkout")
+adicionarItem(token, dadosSetup.produtoCheckoutId, numeroEntre(1, 3));
+const pedido = criarPedido(token);
+
+// test/k6/requests/pedidos.js
+export function criarPedido(token) {
+  const res = http.post(`${BASE_URL}/orders`, null, {
+    headers: headersAutenticados(token),      // Authorization: Bearer &lt;token do login&gt;
+    tags: { name: 'POST /orders' },
+  });
+  check(res, {
+    'pedido: criado (201)': (r) =&gt; r.status === 201,
+    'pedido: status PENDING': (r) =&gt; r.status === 201 &amp;&amp; r.json('status') === 'PENDING',
+  });
+  return res;
+}</pre>
+<p>Request HTTP: <code>POST http://localhost:3000/orders</code> com cabeçalho <code>Authorization: Bearer &lt;token&gt;</code>, sem corpo, já que o pedido é montado a partir do carrinho.</p>
+
+<h3>Métricas acima do esperado</h3>
+<table>
+  <tr><th>Métrica</th><th class="num">Valor</th><th class="num">Esperado</th></tr>
+  <tr class="violou"><td><code>http_req_failed{name:POST /orders}</code></td><td class="num ruim">69,17%</td><td class="num">&lt; 1%</td></tr>
+  <tr class="violou"><td>Métrica customizada <code>taxa_sucesso_pedidos</code></td><td class="num ruim">30,82%</td><td class="num">&gt; 95%</td></tr>
+  <tr class="violou"><td>Check <code>pedido: criado (201)</code></td><td class="num ruim">30% (45 ✓ / 101 ✗)</td><td class="num">100%</td></tr>
+  <tr><td>Métrica customizada <code>pedidos_criados</code></td><td class="num">45 de 146 tentativas</td><td class="num">146</td></tr>
+  <tr><td>Etapa anterior <code>POST /cart/items</code></td><td class="num bom">100% de sucesso (146/146)</td><td class="num">—</td></tr>
+</table>
+
+<h3>Comportamento ao longo do teste (modelo fechado)</h3>
+<table>
+  <tr><th>Janela</th><th class="num">Vazão total da API</th><th class="num">Erros em <code>POST /orders</code></th></tr>
+  <tr><td>0–10 s</td><td class="num">2,9 req/s</td><td class="num bom">0%</td></tr>
+  <tr><td>10–20 s</td><td class="num">8,0 req/s</td><td class="num ruim">29%</td></tr>
+  <tr><td>20–30 s</td><td class="num">11,8 req/s</td><td class="num ruim">64%</td></tr>
+  <tr class="violou"><td>30–100 s (platô)</td><td class="num">11,5–13,8 req/s</td><td class="num ruim">64% a 100%</td></tr>
+  <tr><td>100–110 s (descida)</td><td class="num">6,3 req/s</td><td class="num">11%</td></tr>
+  <tr><td>110–120 s</td><td class="num">1,3 req/s</td><td class="num bom">0%</td></tr>
+</table>
+<p><strong>Análise:</strong> é o endpoint mais sensível encontrado. Com apenas cerca de 10 req/s chegando à API (somando todas as rotas), a maioria dos pedidos falha. Os picos momentâneos de vazão já passam do limite antes de a média de 10 s chegar a ele, o que explica os 29% na janela de 8 req/s. Como a etapa anterior (adicionar ao carrinho) teve 100% de sucesso e, com a API ociosa, a mesma sequência devolve <code>201</code>, a falha não é de regra de negócio nem do script: é instabilidade da rota sob carga. Para o negócio, este é o achado mais grave, porque <strong>impede a venda</strong>.</p>
+</div>
+
+<!-- ============================================================ -->
+<div class="achado">
+<h2>6. Achado 4 — <code>GET /orders</code>: erros graduais</h2>
+
+<div class="caixa ruim-caixa"><strong>25,1% das consultas à lista de pedidos falharam com <code>503</code></strong> (412 de 1.643) no modelo aberto. A latência ficou normal (59 ms).</div>
+
+<h3>Request realizada</h3>
+<pre>// test/k6/requests/pedidos.js
+export function listarPedidos(token) {
+  const res = http.get(`${BASE_URL}/orders`, {
+    headers: headersAutenticados(token),   // token do login, reaproveitado pelo VU
+    tags: { name: 'GET /orders' },
+  });
+  check(res, {
+    'listar pedidos: status 200': (r) =&gt; r.status === 200,
+    'listar pedidos: retorna lista': (r) =&gt; r.status === 200 &amp;&amp; Array.isArray(r.json('items')),
+  });
+  return res;
+}</pre>
+<p>Request HTTP: <code>GET http://localhost:3000/orders</code> com <code>Authorization: Bearer &lt;token&gt;</code>. O token vem do login de um usuário da massa <code>data/usuarios.json</code>. Cada VU faz login uma vez e reaproveita o token.</p>
+
+<h3>Métricas acima do esperado</h3>
+<table>
+  <tr><th>Métrica</th><th class="num">Valor</th><th class="num">Esperado</th></tr>
+  <tr class="violou"><td><code>http_req_failed{name:GET /orders}</code> (modelo aberto)</td><td class="num ruim">25,07%</td><td class="num">&lt; 1%</td></tr>
+  <tr class="violou"><td>Check <code>listar pedidos: status 200</code></td><td class="num ruim">74% (1.231 ✓ / 412 ✗)</td><td class="num">100%</td></tr>
+  <tr><td>Mesma rota no modelo fechado (~10 req/s)</td><td class="num bom">0% de erros (146/146)</td><td class="num">&lt; 1%</td></tr>
+</table>
+
+<h3>Comportamento ao longo do teste (modelo aberto)</h3>
+<table>
+  <tr><th>Janela</th><th class="num">Vazão total da API</th><th class="num">Erros em <code>GET /orders</code></th></tr>
+  <tr><td>0–10 s</td><td class="num">19 req/s</td><td class="num bom">0%</td></tr>
+  <tr><td>10–20 s</td><td class="num">44 req/s</td><td class="num ruim">14%</td></tr>
+  <tr><td>20–30 s</td><td class="num">58 req/s</td><td class="num ruim">15%</td></tr>
+  <tr class="violou"><td>30–40 s</td><td class="num">64 req/s</td><td class="num ruim">26%</td></tr>
+  <tr class="violou"><td>40–90 s (platô)</td><td class="num">76–80 req/s</td><td class="num ruim">25% a 35%</td></tr>
+  <tr><td>100–110 s (descida)</td><td class="num">17 req/s</td><td class="num">4%</td></tr>
+</table>
+<p><strong>Análise:</strong> a taxa de erro cresce em degraus com a vazão: 0% a cerca de 20 req/s, cerca de 15% entre 40 e 60 req/s e cerca de 30% acima de 60 req/s. No modelo fechado, com cerca de 10 req/s, a mesma rota não falhou nenhuma vez. Isso confirma que o erro depende da carga, e não da requisição.</p>
+</div>
+
+<!-- ============================================================ -->
+<div class="achado">
+<h2>7. Dashboards do k6</h2>
+<p>Os arquivos completos e interativos estão em <code>test/k6/results/relatorio-modelo-aberto.html</code> e <code>test/k6/results/relatorio-modelo-fechado.html</code>.</p>
+
+<div class="figura">
+<h3>7.1 Modelo aberto — visão geral</h3>
+<img src="img/aberto-overview.png" alt="Dashboard do modelo aberto: taxa de requisições subindo até 80/s, p95 subindo até 2 s e taxa de falha subindo até cerca de 8%">
+<p class="legenda">Quando a taxa de requisições (verde) sobe para cerca de 60–80 req/s, o p95 da duração (azul) salta para cerca de 2 s e a taxa de falhas (roxo) sobe junto. Os VUs sobem até 76 para tentar manter o throughput.</p>
+</div>
+
+<div class="figura">
+<h3>7.2 Modelo aberto — resumo</h3>
+<img src="img/aberto-summary.png" alt="Tabela de resumo do modelo aberto com http_req_duration médio de 575 ms, tempo_busca_produtos médio de 1 s, 56 dropped_iterations e http_req_failed de 6,2%">
+<p class="legenda">Média geral de 575 ms, métrica customizada <code>tempo_busca_produtos</code> com média de 1 s e <strong>56 <code>dropped_iterations</code></strong>: com as buscas levando 2 s, nem 76 VUs bastaram para manter as 20 iterações/s.</p>
+</div>
+
+<div class="figura">
+<h3>7.3 Modelo fechado — visão geral</h3>
+<img src="img/fechado-overview.png" alt="Dashboard do modelo fechado: 20 VUs, cerca de 13 req/s, duração p95 abaixo de 90 ms e taxa de falhas por volta de 10%">
+<p class="legenda">Com 20 VUs (cerca de 13 req/s), a latência fica baixa (p95 &lt; 90 ms), mas a taxa de falha geral sobe para cerca de 10%. Todas as falhas vêm do <code>POST /orders</code>.</p>
+</div>
+
+<div class="figura">
+<h3>7.4 Modelo fechado — resumo</h3>
+<img src="img/fechado-summary.png" alt="Tabela de resumo do modelo fechado com métricas customizadas pedidos_criados, taxa_sucesso_pedidos e tempo_checkout">
+</div>
+</div>
+
+<!-- ============================================================ -->
+<h2>8. Confirmação no código-fonte da API</h2>
+<p>Depois de identificar os problemas pelos testes, o código da API foi consultado para confirmar a causa. O arquivo <code>src/utils/performance.js</code> injeta atraso e erros conforme o número de requisições recebidas no último segundo (por todas as rotas):</p>
+<pre>// ecommerce_performance_lab_api/src/utils/performance.js
+if (profile === 'gradual-latency') delay = rate &lt;= 30 ? 50 : rate &lt;= 60 ? 200 : rate &lt;= 100 ? 800 : 2500;
+if (profile === 'abrupt-latency')  delay = rate &lt;= 60 ? 50 : 2000;
+if (profile === 'gradual-errors') { delay = 50; errorChance = rate &lt;= 30 ? 0 : rate &lt;= 60 ? .15 : rate &lt;= 100 ? .30 : .80; }
+if (profile === 'abrupt-errors')  { delay = 50; errorChance = rate &lt;= 10 ? 0 : .90; }</pre>
+<table>
+  <tr><th>Rota (<code>src/app.js</code>)</th><th>Perfil aplicado</th><th>O que os testes mediram</th></tr>
+  <tr><td><code>GET /products</code></td><td class="nowrap"><code>gradual-latency</code></td><td>Degraus de ~60 → 200 → 400 → 800 ms. Bate com 50/200/800 ms.</td></tr>
+  <tr><td><code>GET /search/products</code></td><td class="nowrap"><code>abrupt-latency</code></td><td>Salto de ~70 ms para ~2,0 s acima de ~60 req/s. Bate com 50 ms → 2000 ms.</td></tr>
+  <tr><td><code>GET /orders</code></td><td class="nowrap"><code>gradual-errors</code></td><td>0% → ~15% → ~30% de 503. Bate com 0/15/30%.</td></tr>
+  <tr><td><code>POST /orders</code></td><td class="nowrap"><code>abrupt-errors</code></td><td>64% a 100% de 503 acima de ~10 req/s. Bate com 90%.</td></tr>
+</table>
+<p>Os valores medidos pelo k6 coincidem com os limites do código. Isso confirma que os quatro endpoints apontados são exatamente as rotas com degradação programada, e que os testes as identificaram corretamente.</p>
+
+<h2>9. Como reproduzir</h2>
+<pre># 1. Subir a API
+git clone https://github.com/tiagotaq/ecommerce_performance_lab_api.git
+cd ecommerce_performance_lab_api &amp;&amp; npm install &amp;&amp; npm start
+
+# 2. Em outro terminal, na raiz do repositório do trabalho
+k6 run test/k6/tests/modelo-aberto.test.js     # GET /products, GET /search/products, GET /orders
+k6 run test/k6/tests/modelo-fechado.test.js    # POST /orders
+
+# Opcional: gerar o dashboard HTML e as amostras brutas
+K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=relatorio.html \
+  k6 run --out json=amostras.json test/k6/tests/modelo-aberto.test.js</pre>
+<p>Os testes terminam com código de saída <code>99</code> (thresholds violados). Esse é o resultado esperado e é a própria evidência dos problemas. Com carga mínima (<code>-e VUS=2 -e RAMP_UP=5s -e STEADY=10s -e RAMP_DOWN=5s</code>), todos os thresholds passam.</p>
+
+</body>
+</html>
