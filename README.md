@@ -10,7 +10,7 @@ Há dois testes:
 | [modelo-fechado.test.js](test/k6/tests/modelo-fechado.test.js) | **Fechado** (quantidade de VUs, executor `ramping-vus`) | Novo cliente: cadastro → login → catálogo → carrinho → pedido → acompanhamento |
 | [modelo-aberto.test.js](test/k6/tests/modelo-aberto.test.js) | **Aberto** (throughput, executor `ramping-arrival-rate`) | Cliente já cadastrado: login → listagem → busca → detalhe do produto → meus pedidos |
 
-SLO avaliado: **latência de até 400 ms** (p95), além de taxa de erro < 1%.
+SLO avaliado (definido no enunciado, para todos os endpoints): **latência média de até 400 ms** e **no máximo 1% de erros da aplicação**.
 
 ---
 
@@ -78,7 +78,7 @@ A pasta [test/k6/results](test/k6/results) já contém os relatórios das execu�
 | `PRE_ALLOCATED_VUS` / `MAX_VUS` | `20` / `100` | VUs disponíveis para o modelo aberto manter o throughput |
 | `RAMP_UP` / `STEADY` / `RAMP_DOWN` | `30s` / `1m` / `20s` | Duração dos estágios (os dois modelos) |
 | `THINK_TIME_MIN` / `THINK_TIME_MAX` | `1` / `3` | Faixa do think time, em segundos |
-| `SLO_LATENCIA_MS` | `400` | Limite de latência usado nos thresholds |
+| `SLO_LATENCIA_MS` | `400` | Limite de latência média usado nos thresholds |
 
 ---
 
@@ -120,7 +120,7 @@ test/k6/
 
 Os dois testes usam `stages` com três fases: subida, platô e descida.
 
-- **Modelo fechado** — [modelo-fechado.test.js:14-18](test/k6/tests/modelo-fechado.test.js#L14-L18): a quantidade de VUs sobe de 0 até `VUS` (ramp-up), se mantém no platô (`STEADY`) e desce até 0 (ramp-down). O `gracefulRampDown: '10s'` dá tempo para as iterações em andamento terminarem durante a descida.
+- **Modelo fechado** — [modelo-fechado.test.js:14-18](test/k6/tests/modelo-fechado.test.js#L14-L18): a quantidade de VUs sobe de 0 até `VUS` (ramp-up), se mantém no platô (`STEADY`) e desce até 0 (ramp-down). O `gracefulRampDown: '20s'` dá tempo para as iterações em andamento terminarem durante a descida.
 - **Modelo aberto** — [modelo-aberto.test.js:17-21](test/k6/tests/modelo-aberto.test.js#L17-L21): aqui o `target` é a **taxa de iterações por segundo**, que sobe de 0 até `RATE`, se mantém e desce até 0.
 
 ### 3.2 Think Time (sleep)
@@ -142,8 +142,8 @@ Cada função da pasta [requests/](test/k6/requests) valida a resposta com `chec
 
 Definidos em [config/thresholds.js](test/k6/config/thresholds.js) e importados pelos dois testes (`thresholds: thresholdsCompra` no fechado e `thresholds: thresholdsCatalogo` no aberto):
 
-- **Globais**: `http_req_duration` p(95) < 400 ms (o SLO), `http_req_failed` < 1% e `checks` > 95%.
-- **Por endpoint**: usando a tag `name` de cada requisição (ex.: `http_req_duration{name:GET /products}`). Assim o resumo do k6 mostra exatamente **qual rota** quebra o SLO — foi o que permitiu identificar os endpoints do bônus.
+- **Globais**: `http_req_duration` com `avg<400` (latência média do SLO), `http_req_failed` com `rate<0.01` (no máximo 1% de erros) e `checks` > 95%.
+- **Por endpoint**: os mesmos limites de latência média e de erros, aplicados a cada rota com a tag `name` (ex.: `http_req_duration{name:GET /products}` e `http_req_failed{name:GET /orders}`). Assim o resumo do k6 mostra exatamente **qual rota** quebra o SLO — foi o que permitiu identificar os endpoints do bônus.
 - **Sobre métricas customizadas**: `tempo_busca_produtos`, `tempo_checkout` e `taxa_sucesso_pedidos`.
 
 Se algum threshold for violado, o k6 termina com código de saída `99`, o que permite usar o teste como critério de aprovação em um pipeline de CI.
@@ -230,7 +230,7 @@ Recursos que não estavam na lista obrigatória, mas aparecem no código:
 - **Tags (`tags: { name: ... }`)**: toda requisição recebe uma tag `name` com o método e a rota no formato do Swagger (ex.: `GET /products/:id`). Sem ela, cada id diferente na URL viraria uma série separada nas métricas. É essa tag que permite os thresholds por endpoint da seção 3.4. As métricas `tempo_busca_produtos` também recebem uma tag `endpoint` ([produtos.js:16](test/k6/requests/produtos.js#L16)).
 - **Módulo `k6/execution`**: dá acesso ao id global do VU e ao número da iteração. É usado para gerar dados únicos ([geradores.js:6-11](test/k6/utils/geradores.js#L6-L11)) e para escolher um usuário diferente da massa para cada VU ([jornadaNavegacao.js:17](test/k6/flows/jornadaNavegacao.js#L17)).
 - **`fail()`**: interrompe o teste no `setup()` quando a API está fora do ar ou o admin não consegue se autenticar, em vez de gerar uma carga inteira de erros sem sentido ([preparacao.js:16-25](test/k6/flows/preparacao.js#L16-L25)).
-- **`gracefulRampDown`**: no modelo fechado, dá 10 s para as iterações em andamento terminarem durante a descida de VUs, evitando iterações interrompidas no meio ([modelo-fechado.test.js:19](test/k6/tests/modelo-fechado.test.js#L19)).
+- **`gracefulRampDown`**: no modelo fechado, dá 20 s para as iterações em andamento terminarem durante a descida de VUs. Como uma jornada de compra leva cerca de 12 s, esse tempo evita que jornadas sejam interrompidas no meio ([modelo-fechado.test.js:19](test/k6/tests/modelo-fechado.test.js#L19)).
 - **Web dashboard**: o relatório HTML é gerado pelo dashboard nativo do k6, ativado pelas variáveis `K6_WEB_DASHBOARD` e `K6_WEB_DASHBOARD_EXPORT` (seção 1).
 
 ---
@@ -239,16 +239,20 @@ Recursos que não estavam na lista obrigatória, mas aparecem no código:
 
 Execuções feitas localmente com os parâmetros padrão (relatórios em [test/k6/results](test/k6/results)).
 
+SLO do enunciado: **latência média de até 400 ms** e **até 1% de erros da aplicação**.
+
 Em uma execução de baixa carga (smoke, 2 VUs) **todos os thresholds passaram**: todas as rotas ficaram abaixo de 120 ms, sem erros. Com a carga padrão, quatro endpoints violaram o SLO:
 
-| Endpoint | Problema | Evidência | Teste que evidenciou |
-|---|---|---|---|
-| `POST /orders` | **Erros** abruptos | 71,3% das requisições retornaram `503 Falha temporária` com apenas ~10 req/s; `taxa_sucesso_pedidos` = 28,7% | Modelo fechado |
-| `GET /orders` | **Erros** que crescem com a carga | 27% de `503` a ~60 req/s (0% na carga baixa) | Modelo aberto |
-| `GET /search/products` | **Latência** abrupta | p95 = **2,02 s** (mediana 2,01 s); SLO de 400 ms | Modelo aberto |
-| `GET /products` | **Latência** que cresce com a carga | p95 = **814 ms**, mais que o dobro do SLO | Modelo aberto |
+| Endpoint | Problema | Latência média | Taxa de erros | Teste que evidenciou |
+|---|---|---|---|---|
+| `POST /orders` | **Erros** abruptos | 61 ms ✓ | **68,5%** ✗ (`503`) com apenas ~10 req/s | Modelo fechado |
+| `GET /orders` | **Erros** que crescem com a carga | 59 ms ✓ | **26,0%** ✗ (`503`) a ~60 req/s | Modelo aberto |
+| `GET /search/products` | **Latência** abrupta | **1,59 s** ✗ (~4x o SLO) | 0% ✓ | Modelo aberto |
+| `GET /products` | **Latência** que cresce com a carga | **671 ms** ✗ | 0% ✓ | Modelo aberto |
 
-Os demais endpoints (`GET /products/:id`, `POST /cart/items`, `GET /orders/:id`, login e cadastro) ficaram bem abaixo de 400 ms em todas as execuções.
+Os demais endpoints (`GET /products/:id`, `POST /cart/items`, `GET /orders/:id`, login e cadastro) ficaram bem abaixo de 400 ms de média e sem erros em todas as execuções.
+
+Os erros contabilizados são **erros da própria aplicação** (`503 Falha temporária ao processar a solicitação`), e não erros causados pelo teste. Todas as requisições enviadas são válidas: na carga baixa, as mesmas chamadas retornam 100% de sucesso, e nenhum endpoint retornou erros de validação (`400`), autenticação (`401`), conflito (`409`) ou rota inexistente (`404`). O e-mail único por cadastro e o produto com estoque alto criado no `setup()` existem justamente para evitar erros `409` provocados pelo próprio teste.
 
 Observações:
 

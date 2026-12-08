@@ -21,5 +21,5 @@ export const RATE = Number(__ENV.RATE || 20);
 export const PRE_ALLOCATED_VUS = Number(__ENV.PRE_ALLOCATED_VUS || 20);
 export const MAX_VUS = Number(__ENV.MAX_VUS || 100);
 
-// SLO definido no enunciado do trabalho.
+// SLO definido no enunciado do trabalho: latência média de até 400 ms.
 export const SLO_LATENCIA_MS = Number(__ENV.SLO_LATENCIA_MS || 400);

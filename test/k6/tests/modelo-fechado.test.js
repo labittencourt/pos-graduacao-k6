@@ -16,7 +16,7 @@ export const options = {
         { duration: STEADY, target: VUS }, // platô: carga sustentada
         { duration: RAMP_DOWN, target: 0 }, // ramp-down: VUS -> 0
       ],
-      gracefulRampDown: '10s',
+      gracefulRampDown: '20s', // uma jornada completa leva ~12 s
     },
   },
   thresholds: thresholdsCompra,
