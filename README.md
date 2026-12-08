@@ -45,6 +45,8 @@ k6 run test/k6/tests/modelo-fechado.test.js
 k6 run test/k6/tests/modelo-aberto.test.js
 ```
 
+> **Resultado esperado:** com a carga padrão, os dois testes terminam com **thresholds violados** (o k6 mostra `✗` no resumo e sai com código `99`). Isso é **intencional**: a carga padrão foi escolhida para expor os endpoints da API que não atendem ao SLO, descritos na [seção 4](#4-resultados-e-endpoints-problemáticos-bônus). Para ver todos os thresholds passando, rode o smoke test abaixo.
+
 Smoke test rápido (carga mínima, para validar o ambiente):
 
 ```bash
@@ -217,6 +219,19 @@ O código é separado em camadas (estrutura na seção 2):
 - **tests/**: arquivos curtos que só definem `options` (executor, stages e thresholds), `setup()` e qual jornada executar.
 
 Os dois testes reaproveitam os mesmos módulos de request, setup, massa e thresholds. Um novo cenário (ex.: teste de estresse) seria apenas um novo arquivo em `tests/`.
+
+### 3.14 Outros recursos do k6 utilizados
+
+Recursos que não estavam na lista obrigatória, mas aparecem no código:
+
+- **Groups (`group()`)**: separam cada jornada em etapas de negócio, e o resumo do k6 mostra os checks e o tempo de cada etapa (métrica `group_duration`).
+  - Jornada de compra: `01. Cadastro e login`, `02. Navegação no catálogo`, `03. Checkout` e `04. Acompanhamento do pedido` ([jornadaCompra.js:15](test/k6/flows/jornadaCompra.js#L15), [:25](test/k6/flows/jornadaCompra.js#L25), [:42](test/k6/flows/jornadaCompra.js#L42), [:58](test/k6/flows/jornadaCompra.js#L58)).
+  - Jornada de navegação: `Navegação no catálogo` e `Meus pedidos` ([jornadaNavegacao.js:22](test/k6/flows/jornadaNavegacao.js#L22), [:30](test/k6/flows/jornadaNavegacao.js#L30)).
+- **Tags (`tags: { name: ... }`)**: toda requisição recebe uma tag `name` com o método e a rota no formato do Swagger (ex.: `GET /products/:id`). Sem ela, cada id diferente na URL viraria uma série separada nas métricas. É essa tag que permite os thresholds por endpoint da seção 3.4. As métricas `tempo_busca_produtos` também recebem uma tag `endpoint` ([produtos.js:16](test/k6/requests/produtos.js#L16)).
+- **Módulo `k6/execution`**: dá acesso ao id global do VU e ao número da iteração. É usado para gerar dados únicos ([geradores.js:6-11](test/k6/utils/geradores.js#L6-L11)) e para escolher um usuário diferente da massa para cada VU ([jornadaNavegacao.js:17](test/k6/flows/jornadaNavegacao.js#L17)).
+- **`fail()`**: interrompe o teste no `setup()` quando a API está fora do ar ou o admin não consegue se autenticar, em vez de gerar uma carga inteira de erros sem sentido ([preparacao.js:16-25](test/k6/flows/preparacao.js#L16-L25)).
+- **`gracefulRampDown`**: no modelo fechado, dá 10 s para as iterações em andamento terminarem durante a descida de VUs, evitando iterações interrompidas no meio ([modelo-fechado.test.js:19](test/k6/tests/modelo-fechado.test.js#L19)).
+- **Web dashboard**: o relatório HTML é gerado pelo dashboard nativo do k6, ativado pelas variáveis `K6_WEB_DASHBOARD` e `K6_WEB_DASHBOARD_EXPORT` (seção 1).
 
 ---
 
