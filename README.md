@@ -20,6 +20,29 @@ SLO avaliado (definido no enunciado, para todos os endpoints): **latência médi
 | 2 | HTML do web dashboard | [test/k6/results/relatorio-modelo-aberto.html](test/k6/results/relatorio-modelo-aberto.html) e [test/k6/results/relatorio-modelo-fechado.html](test/k6/results/relatorio-modelo-fechado.html) |
 | 3 | Bônus: evidências dos endpoints fora do SLO | [docs/evidencias-bonus.pdf](docs/evidencias-bonus.pdf) (resumo na [seção 4](#4-resultados-e-endpoints-problemáticos-bônus)) |
 
+> **Como abrir os dashboards HTML:** o GitHub não exibe arquivos HTML como página, e ao clicar no link aparece o código-fonte. Para ver o dashboard, abra o link, clique em **Download raw file** (ícone de download no canto superior direito do arquivo) e abra o arquivo baixado no navegador. Quem clonou o repositório pode abrir direto `test/k6/results/relatorio-modelo-aberto.html`. O PDF de evidências abre direto no GitHub.
+
+### Índice
+
+1. [Como executar](#1-como-executar): pré-requisitos, subir a API, rodar os testes e variáveis de ambiente
+2. [Estrutura do projeto](#2-estrutura-do-projeto)
+3. [Onde cada conceito foi aplicado](#3-onde-cada-conceito-foi-aplicado)
+   - [3.1 Ramp-up e Ramp-down (stages)](#31-ramp-up-e-ramp-down-stages)
+   - [3.2 Think Time (sleep)](#32-think-time-sleep)
+   - [3.3 Checks](#33-checks)
+   - [3.4 Thresholds](#34-thresholds)
+   - [3.5 Geração dinâmica de dados únicos](#35-geração-dinâmica-de-dados-únicos)
+   - [3.6 Reaproveitamento de dados de outra request](#36-reaproveitamento-de-dados-de-outra-request)
+   - [3.7 Variáveis de ambiente](#37-variáveis-de-ambiente)
+   - [3.8 Massa de dados com SharedArray (Data Driven Test)](#38-massa-de-dados-em-arquivo-externo-com-sharedarray-data-driven-test)
+   - [3.9 Função setup](#39-função-setup)
+   - [3.10 Métricas customizadas](#310-métricas-customizadas)
+   - [3.11 Carga com modelo fechado (VUs)](#311-carga-com-modelo-fechado-quantidade-de-usuários-virtuais)
+   - [3.12 Carga com modelo aberto (throughput)](#312-carga-com-modelo-aberto-throughput)
+   - [3.13 Modularização](#313-modularização)
+   - [3.14 Outros recursos do k6 utilizados](#314-outros-recursos-do-k6-utilizados)
+4. [Resultados e endpoints problemáticos (bônus)](#4-resultados-e-endpoints-problemáticos-bônus)
+
 ---
 
 ## 1. Como executar
@@ -73,7 +96,7 @@ K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=test/k6/results/relatorio.html k6 
 $env:K6_WEB_DASHBOARD="true"; $env:K6_WEB_DASHBOARD_EXPORT="test/k6/results/relatorio.html"; k6 run test/k6/tests/modelo-aberto.test.js
 ```
 
-A pasta [test/k6/results](test/k6/results) já contém os relatórios das execuções descritas na seção 4.
+A pasta [test/k6/results](test/k6/results) já contém os relatórios das execuções descritas na seção 4. Para visualizá-los, abra os arquivos baixados ou clonados no navegador; veja o aviso em [Entregáveis](#entregáveis).
 
 ### Variáveis de ambiente disponíveis
 
